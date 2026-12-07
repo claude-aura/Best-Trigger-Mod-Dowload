@@ -1,0 +1,70 @@
+name: Build Geode Mod
+on:
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { name: Windows,   os: windows-latest }
+          - { name: Android32, os: ubuntu-latest, target: Android32 }
+          - { name: Android64, os: ubuntu-latest, target: Android64 }
+    name: ${{ matrix.config.name }}
+    runs-on: ${{ matrix.config.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Se o projeto foi enviado como .zip, extrai ele pra raiz antes de compilar
+      - name: Extrair zip do projeto
+        shell: bash
+        run: |
+          if [ -f mod.json ]; then
+            echo "Arquivos ja estao soltos na raiz, pulando extracao"
+            exit 0
+          fi
+          ZIP=$(ls *.zip 2>/dev/null | head -n1)
+          if [ -z "$ZIP" ]; then
+            echo "::error::Nao achei nenhum .zip nem mod.json na raiz do repositorio"
+            exit 1
+          fi
+          echo "Extraindo $ZIP"
+          if command -v unzip >/dev/null; then unzip -o -q "$ZIP" -d _src; else 7z x "$ZIP" -o_src -y >/dev/null; fi
+          MOD=$(find _src -maxdepth 3 -name mod.json | head -n1)
+          if [ -z "$MOD" ]; then
+            echo "::error::O zip nao tem mod.json"
+            exit 1
+          fi
+          cp -r "$(dirname "$MOD")"/. .
+          rm -rf _src
+          ls -la
+
+      - uses: geode-sdk/build-geode-mod@main
+        with:
+          combine: true
+          target: ${{ matrix.config.target }}
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: geode-sdk/build-geode-mod/combine@main
+        id: build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Best Triggers
+          path: ${{ steps.build.outputs.build-output }}
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Best Triggers (build ${{ github.run_number }})
+          body: Baixe o arquivo .geode e coloque na pasta geode/mods do jogo.
+          files: ${{ steps.build.outputs.build-output }}/*.geode
+          make_latest: true
