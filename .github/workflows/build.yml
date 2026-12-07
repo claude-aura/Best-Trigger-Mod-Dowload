@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
@@ -17,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Se o projeto foi enviado como .zip, extrai ele pra raiz antes de compilar
       - name: Extrair zip do projeto
         shell: bash
         run: |
@@ -56,3 +60,11 @@ jobs:
         with:
           name: Best Triggers
           path: ${{ steps.build.outputs.build-output }}
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Best Triggers (build ${{ github.run_number }})
+          body: Baixe o arquivo .geode e coloque na pasta geode/mods do jogo.
+          files: ${{ steps.build.outputs.build-output }}/*.geode
+          make_latest: true
