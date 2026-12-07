@@ -19,34 +19,38 @@ jobs:
     runs-on: ${{ matrix.config.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # precisa do historico pra saber qual zip e o mais novo
 
-      # Se o projeto foi enviado como .zip, extrai ele pra raiz antes de compilar
-      - name: Extrair zip do projeto
+      # Usa SEMPRE o zip enviado por ultimo (mesmo que tenha zips velhos ou arquivos soltos)
+      - name: Extrair zip mais novo
         shell: bash
         run: |
-          if [ -f mod.json ]; then
-            echo "Arquivos ja estao soltos na raiz, pulando extracao"
-            exit 0
+          ZIP=""; BEST=0
+          for f in *.zip; do
+            [ -e "$f" ] || continue
+            T=$(git log -1 --format=%ct -- "$f")
+            echo "Achei: $f (commit $T)"
+            if [ "${T:-0}" -ge "$BEST" ]; then BEST=${T:-0}; ZIP="$f"; fi
+          done
+          if [ -n "$ZIP" ]; then
+            echo "Usando: $ZIP"
+            rm -rf src mod.json CMakeLists.txt _src
+            if command -v unzip >/dev/null; then unzip -o -q "$ZIP" -d _src; else 7z x "$ZIP" -o_src -y >/dev/null; fi
+            MOD=$(find _src -maxdepth 3 -name mod.json | head -n1)
+            if [ -z "$MOD" ]; then echo "::error::O zip $ZIP nao tem mod.json"; exit 1; fi
+            cp -r "$(dirname "$MOD")"/. .
+            rm -rf _src
+          elif [ ! -f mod.json ]; then
+            echo "::error::Nao achei nenhum .zip nem mod.json na raiz"; exit 1
           fi
-          ZIP=$(ls *.zip 2>/dev/null | head -n1)
-          if [ -z "$ZIP" ]; then
-            echo "::error::Nao achei nenhum .zip nem mod.json na raiz do repositorio"
-            exit 1
-          fi
-          echo "Extraindo $ZIP"
-          if command -v unzip >/dev/null; then unzip -o -q "$ZIP" -d _src; else 7z x "$ZIP" -o_src -y >/dev/null; fi
-          MOD=$(find _src -maxdepth 3 -name mod.json | head -n1)
-          if [ -z "$MOD" ]; then
-            echo "::error::O zip nao tem mod.json"
-            exit 1
-          fi
-          cp -r "$(dirname "$MOD")"/. .
-          rm -rf _src
-          ls -la
+          echo "===== mod.json usado ====="
+          cat mod.json
 
       - uses: geode-sdk/build-geode-mod@main
         with:
           combine: true
+          sdk: v6.10.0  # mesma versao do Geode instalado no jogo
           target: ${{ matrix.config.target }}
 
   package:
