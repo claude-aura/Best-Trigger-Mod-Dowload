@@ -68,3 +68,4 @@ jobs:
           body: Baixe o arquivo .geode e coloque na pasta geode/mods do jogo.
           files: ${{ steps.build.outputs.build-output }}/*.geode
           make_latest: true
+
